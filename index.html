@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>來賓名單即時統計顯示系統</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Font Awesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              800: '#1e293b',
+              900: '#0f172a',
+              950: '#020617'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+    body {
+      font-family: 'Noto Sans TC', 'Inter', sans-serif;
+    }
+    .font-scale-sm { font-size: 14px; }
+    .font-scale-md { font-size: 16px; }
+    .font-scale-lg { font-size: 18px; }
+    .font-scale-xl { font-size: 20px; }
+    /* 隱藏橫向捲軸但保留滑動功能 */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 dark:bg-brand-950 text-slate-900 dark:text-slate-100 min-h-screen transition-colors duration-200 font-scale-md">
+
+  <!-- 頂部導覽列 -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-brand-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 shadow-sm">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2">
+      <!-- 活動標題（可點擊編輯） -->
+      <div class="flex items-center gap-2 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-md shrink-0">
+          <i class="fa-solid fa-users-viewfinder"></i>
+        </div>
+        <div class="min-w-0">
+          <button id="editTitleBtn" type="button" class="text-left group flex items-center gap-1.5 max-w-full" title="點擊修改活動名稱">
+            <h1 id="eventTitle" class="text-base sm:text-lg font-black truncate text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+              2026 年度貴賓簽到系統
+            </h1>
+            <i class="fa-solid fa-pen text-[11px] text-slate-400 group-hover:text-indigo-500 shrink-0"></i>
+          </button>
+          <p id="syncStatus" class="text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1">
+            <span id="syncDot" class="w-2 h-2 rounded-full bg-amber-500 inline-block animate-pulse"></span>
+            <span id="syncText">正在連線至雲端即時同步...</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- 模式切換與工具列 -->
+      <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+        <div class="inline-flex rounded-xl bg-slate-100 dark:bg-brand-800 p-1 border border-slate-200 dark:border-slate-700">
+          <button id="tabDeskBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-sm">
+            <i class="fa-solid fa-clipboard-user mr-1"></i>簽到桌
+          </button>
+          <button id="tabHostBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white">
+            <i class="fa-solid fa-microphone-lines mr-1"></i>主持人看板
+          </button>
+        </div>
+
+        <!-- 深淺色切換 -->
+        <button id="themeToggleBtn" type="button" class="w-9 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-brand-800 text-slate-700 dark:text-amber-300 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-700 transition" title="切換深色/淺色模式">
+          <i id="themeIcon" class="fa-solid fa-moon"></i>
+        </button>
+
+        <!-- 字體大小調整 -->
+        <button id="fontSizeBtn" type="button" class="px-2.5 h-9 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-brand-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition" title="切換字體大小">
+          A<span id="fontSizeLabel" class="ml-0.5 text-[10px]">中</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5">
+
+    <!-- ==================== 簽到桌輸入端 ==================== -->
+    <section id="deskView" class="space-y-5">
+      <div class="bg-white dark:bg-brand-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-slate-900 dark:text-white">新增簽到來賓</h2>
+            <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">輸入完成按下送出後，主持人手機/平板將立即同步顯示</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="loadSampleBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-700 hover:bg-indigo-100 transition">
+              <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>載入範例貴賓
+            </button>
+          </div>
+        </div>
+
+        <form id="guestForm" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
+            <div>
+              <label for="inputOrg" class="block text-sm font-bold mb-1.5 text-slate-700 dark:text-slate-200">
+                單位 / 學校 / 機構 <span class="text-rose-500">*</span>
+              </label>
+              <input id="inputOrg" type="text" required placeholder="例：新北市議會、校友總會"
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-brand-800 text-base font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+            </div>
+            <div>
+              <label for="inputName" class="block text-sm font-bold mb-1.5 text-slate-700 dark:text-slate-200">
+                來賓姓名 <span class="text-rose-500">*</span>
+              </label>
+              <input id="inputName" type="text" required placeholder="例：王大明"
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-brand-800 text-base font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+            </div>
+            <div>
+              <label for="inputTitle" class="block text-sm font-bold mb-1.5 text-slate-700 dark:text-slate-200">
+                職稱 <span class="text-rose-500">*</span>
+              </label>
+              <input id="inputTitle" type="text" required placeholder="例：議員、校長、理事長"
+                class="w-full px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-brand-800 text-base font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition" />
+            </div>
+          </div>
+
+          <!-- 分類選擇 -->
+          <div>
+            <label class="block text-sm font-bold mb-2 text-slate-700 dark:text-slate-200">分類</label>
+            <div id="categoryPills" class="flex flex-wrap gap-2">
+              <button type="button" data-category="政治人員" class="cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 bg-rose-600 border-rose-600 text-white shadow-sm">
+                🏛️ 政治人員
+              </button>
+              <button type="button" data-category="友校人員" class="cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-brand-800 text-slate-700 dark:text-slate-200">
+                🏫 友校人員
+              </button>
+              <button type="button" data-category="教育基金會" class="cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-brand-800 text-slate-700 dark:text-slate-200">
+                🎓 教育基金會
+              </button>
+              <button type="button" data-category="家長會" class="cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-brand-800 text-slate-700 dark:text-slate-200">
+                👨‍👩‍👧‍👦 家長會
+              </button>
+              <button type="button" data-category="校友" class="cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-brand-800 text-slate-700 dark:text-slate-200">
+                🎖️ 校友
+              </button>
+              <button type="button" data-category="其他" class="cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-brand-800 text-slate-700 dark:text-slate-200">
+                🔖 其他
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3 pt-2">
+            <button type="submit" class="flex-1 py-3.5 px-6 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-black text-base shadow-md transition flex items-center justify-center gap-2">
+              <i class="fa-solid fa-paper-plane"></i>立即送出並同步至主持人
+            </button>
+            <button type="button" id="clearFormBtn" class="py-3.5 px-5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-brand-800 text-slate-600 dark:text-slate-300 font-bold hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+              清空欄位
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 最近簽到紀錄（簽到桌快速確認） -->
+      <div class="bg-white dark:bg-brand-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 sm:p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-indigo-500"></i>最近登記紀錄（共 <span id="deskTotalCount">0</span> 位）
+          </h3>
+          <div class="flex items-center gap-2">
+            <button id="exportCsvBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-700 hover:bg-emerald-100 transition">
+              <i class="fa-solid fa-file-csv mr-1"></i>匯出 CSV
+            </button>
+            <button id="resetDataBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-700 hover:bg-rose-100 transition">
+              <i class="fa-solid fa-trash-can mr-1"></i>重置資料
+            </button>
+          </div>
+        </div>
+        <div id="deskRecentList" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
+          <p class="py-8 text-center text-sm text-slate-400">尚無來賓資料，請於上方表單新增或點擊「載入範例貴賓」</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 主持人即時看板 ==================== -->
+    <section id="hostView" class="hidden space-y-4">
+      <!-- 總體統計卡片 -->
+      <div class="grid grid-cols-3 gap-2 sm:gap-4">
+        <div class="bg-white dark:bg-brand-900 rounded-2xl p-3 sm:p-4 border border-slate-200 dark:border-slate-800 shadow-sm text-center">
+          <div class="text-xs font-bold text-slate-500 dark:text-slate-400">已到總人數</div>
+          <div id="statTotal" class="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-2xl p-3 sm:p-4 border border-amber-200 dark:border-amber-800/70 shadow-sm text-center">
+          <div class="text-xs font-bold text-amber-600 dark:text-amber-400">待唱名介紹</div>
+          <div id="statPending" class="text-2xl sm:text-3xl font-black text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">0</div>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-2xl p-3 sm:p-4 border border-emerald-200 dark:border-emerald-800/70 shadow-sm text-center">
+          <div class="text-xs font-bold text-emerald-600 dark:text-emerald-400">已介紹完成</div>
+          <div id="statIntroduced" class="text-2xl sm:text-3xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">0</div>
+        </div>
+      </div>
+
+      <!-- 各分類人數統計列 -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+        <div class="bg-white dark:bg-brand-900 rounded-xl px-3 py-2 border border-rose-200 dark:border-rose-800/70 flex items-center justify-between shadow-sm">
+          <span class="text-xs font-bold text-rose-700 dark:text-rose-300">🏛️ 政治人員</span>
+          <span id="statCatPolitics" class="text-base font-black text-rose-600 dark:text-rose-400 tabular-nums">0</span>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-xl px-3 py-2 border border-blue-200 dark:border-blue-800/70 flex items-center justify-between shadow-sm">
+          <span class="text-xs font-bold text-blue-700 dark:text-blue-300">🏫 友校人員</span>
+          <span id="statCatSchool" class="text-base font-black text-blue-600 dark:text-blue-400 tabular-nums">0</span>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-xl px-3 py-2 border border-amber-200 dark:border-amber-800/70 flex items-center justify-between shadow-sm">
+          <span class="text-xs font-bold text-amber-700 dark:text-amber-300">🎓 教育基金會</span>
+          <span id="statCatFoundation" class="text-base font-black text-amber-600 dark:text-amber-400 tabular-nums">0</span>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-xl px-3 py-2 border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between shadow-sm">
+          <span class="text-xs font-bold text-emerald-700 dark:text-emerald-300">👨‍👩‍👧‍👦 家長會</span>
+          <span id="statCatParent" class="text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums">0</span>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-xl px-3 py-2 border border-purple-200 dark:border-purple-800/70 flex items-center justify-between shadow-sm">
+          <span class="text-xs font-bold text-purple-700 dark:text-purple-300">🎖️ 校友</span>
+          <span id="statCatAlumni" class="text-base font-black text-purple-600 dark:text-purple-400 tabular-nums">0</span>
+        </div>
+        <div class="bg-white dark:bg-brand-900 rounded-xl px-3 py-2 border border-slate-300 dark:border-slate-700 flex items-center justify-between shadow-sm">
+          <span class="text-xs font-bold text-slate-700 dark:text-slate-300">🔖 其他</span>
+          <span id="statCatOther" class="text-base font-black text-slate-600 dark:text-slate-300 tabular-nums">0</span>
+        </div>
+      </div>
+
+      <!-- 最新待介紹焦點區 -->
+      <div id="spotlightContainer" class="hidden">
+        <div class="flex items-center gap-2 mb-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping"></span>
+          <h2 class="text-sm font-black uppercase tracking-wider text-amber-600 dark:text-amber-400">最新到場（待介紹焦點）</h2>
+        </div>
+        <div id="spotlightList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+      </div>
+
+      <!-- 搜尋與篩選列 -->
+      <div class="bg-white dark:bg-brand-900 rounded-2xl p-3 border border-slate-200 dark:border-slate-800 shadow-sm space-y-2.5">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
+          <input id="hostSearch" type="text" placeholder="搜尋單位、姓名或職稱..."
+            class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-slate-50 dark:bg-brand-800 border border-slate-200 dark:border-slate-700 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+        <div id="hostFilterBar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <button data-filter="all" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white border border-indigo-600">全部</button>
+          <button data-filter="pending" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300">待介紹</button>
+          <button data-filter="introduced" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300">已介紹</button>
+          <button data-filter="政治人員" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300">🏛️ 政治人員</button>
+          <button data-filter="友校人員" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300">🏫 友校人員</button>
+          <button data-filter="教育基金會" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300">🎓 教育基金會</button>
+          <button data-filter="家長會" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300">👨‍👩‍👧‍👦 家長會</button>
+          <button data-filter="校友" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-300">🎖️ 校友</button>
+          <button data-filter="其他" class="host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300">🔖 其他</button>
+        </div>
+      </div>
+
+      <!-- 來賓卡片清單 -->
+      <div id="hostGuestList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+  </main>
+
+  <!-- 自訂通知 Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-sm font-bold shadow-xl opacity-0 pointer-events-none transition-all duration-300">
+    通知訊息
+  </div>
+
+  <!-- 自訂確認對話框（重置資料用） -->
+  <div id="confirmModal" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-brand-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <h3 class="text-lg font-black text-slate-900 dark:text-white">確定要重置所有資料嗎？</h3>
+      <p class="text-sm text-slate-500 dark:text-slate-400">此動作將會清空目前所有已登記的來賓名單，無法復原。</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancelResetBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-bold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">取消</button>
+        <button id="confirmResetBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white">確定清空</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自訂編輯活動標題對話框 -->
+  <div id="titleModal" class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white dark:bg-brand-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-2xl max-w-sm w-full p-5 space-y-4">
+      <h3 class="text-lg font-black text-slate-900 dark:text-white">修改活動名稱</h3>
+      <input id="titleInput" type="text" placeholder="請輸入活動名稱"
+        class="w-full px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-brand-800 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      <div class="flex justify-end gap-2">
+        <button id="cancelTitleBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-bold border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200">取消</button>
+        <button id="saveTitleBtn" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white">儲存</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      addDoc,
+      setDoc,
+      updateDoc,
+      deleteDoc,
+      onSnapshot
+    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // ==================== 雲端即時同步設定 ====================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'guest-checkin-app';
+    let firebaseConfig = {
+      apiKey: "AIzaSyBPVocTQr8LNapsnSe_xsynpvERhmYeXac",
+      authDomain: "guest-checkin-ab147.firebaseapp.com",
+      projectId: "guest-checkin-ab147",
+      storageBucket: "guest-checkin-ab147.firebasestorage.app",
+      messagingSenderId: "330009734818",
+      appId: "1:330009734818:web:3a6fbc8f01b0efbb9431fb",
+      measurementId: "G-GM714YQWP7"
+    };
+
+    // 若在支援的環境中有額外提供全域設定，則優先使用
+    try {
+      if (typeof __firebase_config !== 'undefined') {
+        firebaseConfig = JSON.parse(__firebase_config);
+      }
+    } catch (e) {
+      // 保留上方預設的個人專案設定
+    }
+
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let cloudEnabled = false;
+    let guestsCollectionRef = null;
+    let settingsDocRef = null;
+
+    // 狀態管理
+    let guests = [];
+    let selectedCategory = '政治人員';
+    let hostFilter = 'all';
+    let fontScaleIdx = 1;
+    const fontScales = [
+      { cls: 'font-scale-sm', label: '小' },
+      { cls: 'font-scale-md', label: '中' },
+      { cls: 'font-scale-lg', label: '大' },
+      { cls: 'font-scale-xl', label: '特' }
+    ];
+
+    // 更新連線狀態顯示
+    function setSyncStatus(mode, text) {
+      const statusEl = document.getElementById('syncStatus');
+      const dotEl = document.getElementById('syncDot');
+      const textEl = document.getElementById('syncText');
+      textEl.textContent = text;
+      if (mode === 'cloud') {
+        statusEl.className = 'text-[11px] font-medium text-emerald-600 dark:text-emerald-400 flex items-center gap-1';
+        dotEl.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse';
+      } else if (mode === 'error') {
+        statusEl.className = 'text-[11px] font-medium text-rose-600 dark:text-rose-400 flex items-center gap-1';
+        dotEl.className = 'w-2 h-2 rounded-full bg-rose-500 inline-block';
+      } else {
+        statusEl.className = 'text-[11px] font-medium text-amber-600 dark:text-amber-400 flex items-center gap-1';
+        dotEl.className = 'w-2 h-2 rounded-full bg-amber-500 inline-block animate-pulse';
+      }
+    }
+
+    // 初始化 Firebase 並開始即時監聽
+    async function initCloudSync() {
+      if (!firebaseConfig) {
+        setSyncStatus('local', '本機模式（尚未設定雲端金鑰）');
+        renderAll();
+        return;
+      }
+
+      try {
+        const app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        cloudEnabled = true;
+
+        guestsCollectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'guests');
+        settingsDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'event');
+
+        setSyncStatus('cloud', '雲端即時同步中（跨裝置連線）');
+
+        // 監聽來賓名單即時變動
+        onSnapshot(
+          guestsCollectionRef,
+          (snapshot) => {
+            const list = [];
+            snapshot.forEach((d) => {
+              list.push({ id: d.id, ...d.data() });
+            });
+            // 依簽到時間由新到舊排序
+            list.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+            guests = list;
+            renderAll();
+          },
+          (error) => {
+            console.error('Firestore 來賓名單監聽錯誤:', error);
+            setSyncStatus('error', '雲端同步暫時中斷，請重新整理');
+          }
+        );
+
+        // 監聽活動標題即時變動
+        onSnapshot(
+          settingsDocRef,
+          (docSnap) => {
+            if (docSnap.exists()) {
+              const data = docSnap.data();
+              if (data && data.title) {
+                document.getElementById('eventTitle').textContent = data.title;
+              }
+            }
+          },
+          (error) => {
+            console.error('Firestore 標題監聽錯誤:', error);
+          }
+        );
+      } catch (err) {
+        console.error('雲端初始化失敗:', err);
+        setSyncStatus('local', '本機模式（雲端連線失敗）');
+        renderAll();
+      }
+    }
+
+    // 依分類回傳樣式設定
+    function getCategoryStyle(category) {
+      switch (category) {
+        case '政治人員':
+          return {
+            badge: 'bg-rose-600 text-white border-rose-500',
+            border: 'border-rose-400 dark:border-rose-500/80',
+            pillActive: 'bg-rose-600 border-rose-600 text-white shadow-sm',
+            icon: '🏛️'
+          };
+        case '友校人員':
+          return {
+            badge: 'bg-blue-600 text-white border-blue-500',
+            border: 'border-blue-400 dark:border-blue-500/80',
+            pillActive: 'bg-blue-600 border-blue-600 text-white shadow-sm',
+            icon: '🏫'
+          };
+        case '教育基金會':
+          return {
+            badge: 'bg-amber-600 text-white border-amber-500',
+            border: 'border-amber-400 dark:border-amber-500/80',
+            pillActive: 'bg-amber-600 border-amber-600 text-white shadow-sm',
+            icon: '🎓'
+          };
+        case '家長會':
+          return {
+            badge: 'bg-emerald-600 text-white border-emerald-500',
+            border: 'border-emerald-400 dark:border-emerald-500/80',
+            pillActive: 'bg-emerald-600 border-emerald-600 text-white shadow-sm',
+            icon: '👨‍👩‍👧‍👦'
+          };
+        case '校友':
+          return {
+            badge: 'bg-purple-600 text-white border-purple-500',
+            border: 'border-purple-400 dark:border-purple-500/80',
+            pillActive: 'bg-purple-600 border-purple-600 text-white shadow-sm',
+            icon: '🎖️'
+          };
+        case '其他':
+        default:
+          return {
+            badge: 'bg-slate-600 text-white border-slate-500',
+            border: 'border-slate-400 dark:border-slate-500/80',
+            pillActive: 'bg-slate-600 border-slate-600 text-white shadow-sm',
+            icon: '🔖'
+          };
+      }
+    }
+
+    // 顯示 Toast 提示
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0', 'pointer-events-none');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'pointer-events-none');
+      }, 2400);
+    }
+
+    // 格式化時間
+    function formatTime(ts) {
+      const d = new Date(ts);
+      return d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+    }
+
+    // 切換視圖
+    function switchTab(tab) {
+      const deskView = document.getElementById('deskView');
+      const hostView = document.getElementById('hostView');
+      const tabDeskBtn = document.getElementById('tabDeskBtn');
+      const tabHostBtn = document.getElementById('tabHostBtn');
+
+      if (tab === 'desk') {
+        deskView.classList.remove('hidden');
+        hostView.classList.add('hidden');
+        tabDeskBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-sm';
+        tabHostBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+      } else {
+        deskView.classList.add('hidden');
+        hostView.classList.remove('hidden');
+        tabHostBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition bg-white dark:bg-indigo-600 text-indigo-700 dark:text-white shadow-sm';
+        tabDeskBtn.className = 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-bold transition text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white';
+        renderAll();
+      }
+    }
+
+    // 更新分類膠囊按鈕樣式
+    function updateCategoryPills() {
+      document.querySelectorAll('.cat-pill').forEach((btn) => {
+        const cat = btn.dataset.category;
+        if (cat === selectedCategory) {
+          const st = getCategoryStyle(cat);
+          btn.className = `cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 ${st.pillActive}`;
+        } else {
+          btn.className = 'cat-pill px-4 py-2.5 rounded-xl text-sm font-bold border-2 transition active:scale-95 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-brand-800 text-slate-700 dark:text-slate-200';
+        }
+      });
+    }
+
+    // 渲染所有畫面
+    function renderAll() {
+      document.getElementById('deskTotalCount').textContent = guests.length;
+      const deskList = document.getElementById('deskRecentList');
+      if (guests.length === 0) {
+        deskList.innerHTML = '<p class="py-8 text-center text-sm text-slate-400">尚無來賓資料，請於上方表單新增或點擊「載入範例貴賓」</p>';
+      } else {
+        deskList.innerHTML = guests.slice(0, 15).map((g) => {
+          const st = getCategoryStyle(g.category);
+          return `
+            <div class="py-2.5 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${st.badge}">${st.icon} ${g.category}</span>
+                  <span class="font-black text-slate-900 dark:text-white">${g.name}</span>
+                  <span class="text-xs font-medium text-slate-500 dark:text-slate-400">${g.org} · ${g.title}</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-[11px] text-slate-400 tabular-nums">${formatTime(g.timestamp)}</span>
+                <button onclick="deleteGuest('${g.id}')" class="text-slate-400 hover:text-rose-500 p-1" title="刪除">
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const pendingCount = guests.filter((g) => !g.introduced).length;
+      const introducedCount = guests.filter((g) => g.introduced).length;
+      document.getElementById('statTotal').textContent = guests.length;
+      document.getElementById('statPending').textContent = pendingCount;
+      document.getElementById('statIntroduced').textContent = introducedCount;
+
+      document.getElementById('statCatPolitics').textContent = guests.filter((g) => g.category === '政治人員').length;
+      document.getElementById('statCatSchool').textContent = guests.filter((g) => g.category === '友校人員').length;
+      document.getElementById('statCatFoundation').textContent = guests.filter((g) => g.category === '教育基金會').length;
+      document.getElementById('statCatParent').textContent = guests.filter((g) => g.category === '家長會').length;
+      document.getElementById('statCatAlumni').textContent = guests.filter((g) => g.category === '校友').length;
+      document.getElementById('statCatOther').textContent = guests.filter((g) => g.category === '其他').length;
+
+      const spotlightContainer = document.getElementById('spotlightContainer');
+      const spotlightList = document.getElementById('spotlightList');
+      const latestPending = guests.filter((g) => !g.introduced).slice(0, 2);
+      if (pendingCount > 0) {
+        spotlightContainer.classList.remove('hidden');
+        spotlightList.innerHTML = latestPending.map((g) => createGuestCardHTML(g, true)).join('');
+      } else {
+        spotlightContainer.classList.add('hidden');
+      }
+
+      const keyword = document.getElementById('hostSearch').value.trim().toLowerCase();
+      const filtered = guests.filter((g) => {
+        if (hostFilter === 'pending' && g.introduced) return false;
+        if (hostFilter === 'introduced' && !g.introduced) return false;
+        if (['政治人員', '友校人員', '教育基金會', '家長會', '校友', '其他'].includes(hostFilter) && g.category !== hostFilter) return false;
+        if (keyword) {
+          const text = `${g.org} ${g.name} ${g.title} ${g.category}`.toLowerCase();
+          if (!text.includes(keyword)) return false;
+        }
+        return true;
+      });
+
+      const hostList = document.getElementById('hostGuestList');
+      if (filtered.length === 0) {
+        hostList.innerHTML = '<div class="md:col-span-2 py-12 text-center text-slate-400 bg-white dark:bg-brand-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700">目前沒有符合條件的來賓</div>';
+      } else {
+        hostList.innerHTML = filtered.map((g) => createGuestCardHTML(g, false)).join('');
+      }
+    }
+
+    // 產生來賓卡片 HTML
+    function createGuestCardHTML(g, isSpotlight) {
+      const st = getCategoryStyle(g.category);
+      const introducedCls = g.introduced ? 'opacity-65 bg-slate-50 dark:bg-brand-900/60' : 'bg-white dark:bg-brand-900';
+      const ringCls = isSpotlight ? 'ring-2 ring-amber-400 dark:ring-amber-500' : '';
+      return `
+        <div class="${introducedCls} ${ringCls} rounded-2xl border-l-4 ${st.border} border border-slate-200 dark:border-slate-800 p-4 shadow-sm flex flex-col justify-between gap-3 transition">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap mb-1.5">
+                <span class="px-2.5 py-0.5 rounded-lg text-xs font-bold ${st.badge}">${st.icon} ${g.category}</span>
+                <span class="text-xs font-medium text-slate-400 tabular-nums">${formatTime(g.timestamp)}</span>
+              </div>
+              <div class="text-xl font-black text-slate-900 dark:text-white leading-tight">${g.name}</div>
+              <div class="text-sm font-bold text-slate-600 dark:text-slate-300 mt-1">${g.org} · ${g.title}</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+            <button onclick="toggleIntroduced('${g.id}')" class="px-4 py-2 rounded-xl text-xs font-black transition ${
+              g.introduced
+                ? 'bg-slate-200 dark:bg-brand-800 text-slate-600 dark:text-slate-300 hover:bg-slate-300'
+                : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+            }">
+              ${g.introduced ? '<i class="fa-solid fa-rotate-left mr-1"></i>改回待介紹' : '<i class="fa-solid fa-check mr-1"></i>標記已介紹'}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 切換介紹狀態（同步至雲端）
+    window.toggleIntroduced = async function(id) {
+      const target = guests.find((g) => g.id === id);
+      if (!target) return;
+      const newVal = !target.introduced;
+
+      if (cloudEnabled && currentUser) {
+        try {
+          await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'guests', id), { introduced: newVal });
+        } catch (err) {
+          console.error('更新狀態失敗:', err);
+          showToast('更新失敗，請稍後再試');
+        }
+      } else {
+        target.introduced = newVal;
+        renderAll();
+      }
+    };
+
+    // 刪除單筆來賓（同步至雲端）
+    window.deleteGuest = async function(id) {
+      if (cloudEnabled && currentUser) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'guests', id));
+          showToast('已從雲端刪除該筆資料');
+        } catch (err) {
+          console.error('刪除失敗:', err);
+          showToast('刪除失敗，請稍後再試');
+        }
+      } else {
+        guests = guests.filter((g) => g.id !== id);
+        renderAll();
+        showToast('已刪除該筆資料');
+      }
+    };
+
+    // 載入範例貴賓（同步至雲端）
+    async function loadSampleGuests() {
+      const now = Date.now();
+      const samples = [
+        { org: '新北市議會', name: '林志明', title: '議員', category: '政治人員' },
+        { org: '成功高中', name: '陳雅婷', title: '校長', category: '友校人員' },
+        { org: '啟明教育基金會', name: '張國豪', title: '董事長', category: '教育基金會' },
+        { org: '本校家長會', name: '黃淑芬', title: '會長', category: '家長會' },
+        { org: '校友總會', name: '王建國', title: '理事長', category: '校友' },
+        { org: '社區發展協會', name: '李宗翰', title: '總幹事', category: '其他' }
+      ];
+
+      if (cloudEnabled && currentUser) {
+        try {
+          await Promise.all(
+            samples.map((s, idx) =>
+              addDoc(guestsCollectionRef, {
+                org: s.org,
+                name: s.name,
+                title: s.title,
+                category: s.category,
+                introduced: false,
+                timestamp: now - idx * 45000
+              })
+            )
+          );
+          showToast('已同步載入 6 位範例貴賓');
+        } catch (err) {
+          console.error('載入範例失敗:', err);
+          showToast('載入範例失敗，請稍後再試');
+        }
+      } else {
+        samples.forEach((s, idx) => {
+          guests.unshift({
+            id: 'sample_' + now + '_' + idx,
+            org: s.org,
+            name: s.name,
+            title: s.title,
+            category: s.category,
+            introduced: false,
+            timestamp: now - idx * 45000
+          });
+        });
+        renderAll();
+        showToast('已載入 6 位範例貴賓');
+      }
+    }
+
+    // 匯出 CSV
+    function exportCSV() {
+      if (guests.length === 0) {
+        showToast('目前沒有資料可匯出');
+        return;
+      }
+      const header = ['分類', '單位', '姓名', '職稱', '狀態', '簽到時間'];
+      const rows = guests.map((g) => [
+        g.category,
+        g.org,
+        g.name,
+        g.title,
+        g.introduced ? '已介紹' : '待介紹',
+        formatTime(g.timestamp)
+      ]);
+      const csvContent = '\uFEFF' + [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `來賓名單_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV 名單已匯出');
+    }
+
+    // 更新篩選按鈕樣式
+    function updateFilterButtons() {
+      const borderMap = {
+        '政治人員': 'border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300',
+        '友校人員': 'border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300',
+        '教育基金會': 'border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300',
+        '家長會': 'border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300',
+        '校友': 'border-purple-300 dark:border-purple-700 text-purple-700 dark:text-purple-300',
+        '其他': 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+      };
+      document.querySelectorAll('.host-filter').forEach((btn) => {
+        const f = btn.dataset.filter;
+        if (f === hostFilter) {
+          btn.className = 'host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-indigo-600 text-white border border-indigo-600 shadow-sm';
+        } else if (f === 'pending') {
+          btn.className = 'host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300';
+        } else if (f === 'introduced') {
+          btn.className = 'host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300';
+        } else if (borderMap[f]) {
+          btn.className = `host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border ${borderMap[f]}`;
+        } else {
+          btn.className = 'host-filter shrink-0 px-3.5 py-2 rounded-xl text-sm font-bold bg-white dark:bg-brand-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300';
+        }
+      });
+    }
+
+    // 綁定事件
+    document.getElementById('tabDeskBtn').addEventListener('click', () => switchTab('desk'));
+    document.getElementById('tabHostBtn').addEventListener('click', () => switchTab('host'));
+
+    document.querySelectorAll('.cat-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedCategory = btn.dataset.category;
+        updateCategoryPills();
+      });
+    });
+
+    document.getElementById('guestForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const org = document.getElementById('inputOrg').value.trim();
+      const name = document.getElementById('inputName').value.trim();
+      const title = document.getElementById('inputTitle').value.trim();
+      if (!org || !name || !title) return;
+
+      const payload = {
+        org,
+        name,
+        title,
+        category: selectedCategory,
+        introduced: false,
+        timestamp: Date.now()
+      };
+
+      if (cloudEnabled && currentUser) {
+        try {
+          await addDoc(guestsCollectionRef, payload);
+          e.target.reset();
+          document.getElementById('inputOrg').focus();
+          showToast(`已同步登記：${name}（${selectedCategory}）`);
+        } catch (err) {
+          console.error('新增失敗:', err);
+          showToast('同步失敗，請確認網路連線');
+        }
+      } else {
+        guests.unshift({
+          id: 'g_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          ...payload
+        });
+        e.target.reset();
+        document.getElementById('inputOrg').focus();
+        renderAll();
+        showToast(`已登記：${name}（${selectedCategory}）`);
+      }
+    });
+
+    document.getElementById('loadSampleBtn').addEventListener('click', loadSampleGuests);
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCSV);
+
+    document.getElementById('hostSearch').addEventListener('input', renderAll);
+    document.querySelectorAll('.host-filter').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        hostFilter = btn.dataset.filter;
+        updateFilterButtons();
+        renderAll();
+      });
+    });
+
+    // 深色/淺色模式切換
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      const html = document.documentElement;
+      const icon = document.getElementById('themeIcon');
+      if (html.classList.contains('dark')) {
+        html.classList.remove('dark');
+        icon.className = 'fa-solid fa-moon';
+      } else {
+        html.classList.add('dark');
+        icon.className = 'fa-solid fa-sun';
+      }
+    });
+
+    // 字體大小切換
+    document.getElementById('fontSizeBtn').addEventListener('click', () => {
+      document.body.classList.remove(fontScales[fontScaleIdx].cls);
+      fontScaleIdx = (fontScaleIdx + 1) % fontScales.length;
+      document.body.classList.add(fontScales[fontScaleIdx].cls);
+      document.getElementById('fontSizeLabel').textContent = fontScales[fontScaleIdx].label;
+    });
+
+    // 重置資料對話框（同步清空雲端）
+    const confirmModal = document.getElementById('confirmModal');
+    document.getElementById('resetDataBtn').addEventListener('click', () => {
+      confirmModal.classList.remove('hidden');
+      confirmModal.classList.add('flex');
+    });
+    document.getElementById('cancelResetBtn').addEventListener('click', () => {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+    });
+
+    // 清空欄位（一鍵直接清空，方便重填）
+    document.getElementById('clearFormBtn').addEventListener('click', () => {
+      document.getElementById('guestForm').reset();
+      document.getElementById('inputOrg').focus();
+      showToast('已清空輸入欄位');
+    });
+
+    document.getElementById('confirmResetBtn').addEventListener('click', async () => {
+      confirmModal.classList.add('hidden');
+      confirmModal.classList.remove('flex');
+      if (cloudEnabled && currentUser) {
+        try {
+          const ids = guests.map((g) => g.id);
+          await Promise.all(ids.map((id) => deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'guests', id))));
+          showToast('已清空雲端所有來賓資料');
+        } catch (err) {
+          console.error('清空失敗:', err);
+          showToast('清空失敗，請稍後再試');
+        }
+      } else {
+        guests = [];
+        renderAll();
+        showToast('已清空所有來賓資料');
+      }
+    });
+
+    // 編輯活動標題對話框（同步至雲端）
+    const titleModal = document.getElementById('titleModal');
+    const titleInput = document.getElementById('titleInput');
+    document.getElementById('editTitleBtn').addEventListener('click', () => {
+      titleInput.value = document.getElementById('eventTitle').textContent.trim();
+      titleModal.classList.remove('hidden');
+      titleModal.classList.add('flex');
+      titleInput.focus();
+    });
+    document.getElementById('cancelTitleBtn').addEventListener('click', () => {
+      titleModal.classList.add('hidden');
+      titleModal.classList.remove('flex');
+    });
+    document.getElementById('saveTitleBtn').addEventListener('click', async () => {
+      const val = titleInput.value.trim();
+      titleModal.classList.add('hidden');
+      titleModal.classList.remove('flex');
+      if (!val) return;
+
+      if (cloudEnabled && currentUser) {
+        try {
+          await setDoc(settingsDocRef, { title: val }, { merge: true });
+          showToast('活動名稱已同步更新');
+        } catch (err) {
+          console.error('標題更新失敗:', err);
+          showToast('標題更新失敗');
+        }
+      } else {
+        document.getElementById('eventTitle').textContent = val;
+        showToast('活動名稱已更新');
+      }
+    });
+
+    // 啟動雲端即時同步
+    initCloudSync();
+  </script>
+</body>
+</html>
